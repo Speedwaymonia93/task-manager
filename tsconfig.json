@@ -1,0 +1,21 @@
+{
+  "compilerOptions": {
+    // Emit JavaScript that uses features available in ES2022.
+    "target": "ES2022",
+    // NodeNext follows Node module rules, including the package.json type field.
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    // Load Node declarations for built-ins such as process and node:http.
+    "types": ["node"],
+    // Use src as the source root and preserve its folder layout when emitting files under dist.
+    "rootDir": "./src",
+    "outDir": "./dist",
+    // Enable stricter checks for issues such as missing null handling and implicit any.
+    "strict": true,
+    "esModuleInterop": true,
+    // Skip checking declaration files from libraries. Project source is still checked.
+    "skipLibCheck": true
+  },
+  // Use the TypeScript files below src as the starting points for compilation.
+  "include": ["src/**/*.ts"]
+}
