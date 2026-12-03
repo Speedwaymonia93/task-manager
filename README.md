@@ -2,9 +2,7 @@
 
 ## Backend reading guide
 
-Start with [server.ts](src/server.ts), which starts the HTTP listener, and [app.ts](src/app.ts), which configures Express and registers the health routes. The database health route uses the PostgreSQL connection pool in [database.ts](src/config/database.ts).
-
-For tasks, follow the [service](src/modules/tasks/task.service.ts) to the [repository](src/modules/tasks/task.repository.ts) and then to the [SQL schema](src/database/schema.sql). The service handles outcomes such as a missing task, the repository runs SQL, and PostgreSQL enforces constraints. The task routes, controller, and runtime validation files are placeholders. The health routes are the current HTTP entry points.
+See the [backend guide](docs/backend-guide.md) for the request flow, file and function reference, database setup, and code review findings.
 
 The scripts in `package.json` cover four parts of the development workflow:
 
