@@ -5,7 +5,7 @@ import { AppError } from "../../errors/AppError.js";
 // Import the input shape for type checking. This import is removed from the emitted JavaScript.
 import type {
   CreateTaskInput,
-  UpdateTaskInput,
+  UpdateTaskRequest,
 } from "./task.types.js";
 
 // Return the task list in the order chosen by the repository.
@@ -43,15 +43,14 @@ export async function deleteTask(id: string) {
   }
 }
 
-export async function updateTask(
-  id: string,
-  input: UpdateTaskInput,
-) {
-  const task = await repository.update(id, input);
+export async function updateTask(id: string, input: UpdateTaskRequest) {
+  const { expectedVersion, ...changes } = input;
+  const task = await repository.update(id, changes, expectedVersion);
 
-  if (!task) {
-    throw new AppError(404, "Task not found");
+  if (task) {
+    return task;
   }
 
-  return task;
+  await getTask(id); // Throws 404 if the task is missing.
+  throw new AppError(409, "Task was updated. Reload it and try again.");
 }

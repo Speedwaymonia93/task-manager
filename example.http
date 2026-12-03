@@ -85,4 +85,14 @@ Content-Type: application/json
 ### 4. List the tasks
 # GET {{baseUrl}}/api/v1/tasks
 
-GET http://localhost:3000/api/v1/users?search=alice&page=1&limit=5 HTTP/1.1
+# GET http://localhost:3000/api/v1/users?search=alice&page=1&limit=5 HTTP/1.1
+
+PATCH http://localhost:3000/api/v1/tasks/1453e0c5-7250-4a64-8a93-46a849dd9227
+Content-Type: application/json
+
+{
+  "title": "Test optimistic locking",
+  "expectedVersion": 2
+}
+
+# GET http://localhost:3000/api/v1/tasks/1453e0c5-7250-4a64-8a93-46a849dd9227

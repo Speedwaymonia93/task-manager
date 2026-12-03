@@ -85,19 +85,19 @@ export async function remove(id: string): Promise<boolean> {
   return count > 0;
 }
 
-
 export async function update(
   id: string,
   input: UpdateTaskInput,
+  expectedVersion: number,
 ): Promise<Task | null> {
   const [row] = await prisma.tasks.updateManyAndReturn({
-    where: { id },
+    where: { id, version: expectedVersion },
     data: {
       title: input.title,
       status: input.status,
       priority: input.priority,
-      // Undefined leaves the description as-is. Null clears it.
       description: input.description,
+      version: { increment: 1 },
       updated_at: new Date(),
     },
   });

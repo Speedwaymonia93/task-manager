@@ -22,6 +22,7 @@ export interface Task {
   // The PostgreSQL driver parses these timestamp columns into JavaScript Date objects.
   created_at: Date;
   updated_at: Date;
+  version: number;
 }
 
 // Shape the service accepts when creating a task. PostgreSQL supplies the ID, initial status, and timestamps.
@@ -38,4 +39,8 @@ export interface UpdateTaskInput {
   description?: string | null;
   status?: TaskStatus;
   priority?: TaskPriority;
+}
+
+export interface UpdateTaskRequest extends UpdateTaskInput {
+  expectedVersion: number;
 }
