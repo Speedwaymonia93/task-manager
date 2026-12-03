@@ -13,12 +13,18 @@
 #  DELETE http://localhost:3000/api/v1/tasks/52f2f8d8-8819-4b1b-ae97-b27a997bd23f HTTP/1.1
 
 ###
+# @name getTaskForUpdate
+GET http://localhost:3000/api/v1/tasks/1453e0c5-7250-4a64-8a93-46a849dd9227
+
+###
 PATCH http://localhost:3000/api/v1/tasks/1453e0c5-7250-4a64-8a93-46a849dd9227
 Content-Type: application/json
 
 {
-  "description": "Updated description 2"
+  "description": "Updated description 2",
+  "expectedVersion": {{getTaskForUpdate.response.body.$.version}}
 }
+###
 ###
 
 # GET http://localhost:3000/api/v1/projects/b60d75a7-2d8c-4075-89c1-cfb354700aea HTTP/1.1
