@@ -4,15 +4,10 @@ import { AppError } from "../../errors/AppError.js";
 import * as taskRepository from "../tasks/task.repository.js";
 
 // Import the input shape for type checking. This import is removed from the emitted JavaScript.
-import type {
-  CreateProjectInput,
-  UpdateProjectInput,
-} from "./project.types.js";
+import type { CreateProjectInput, UpdateProjectInput } from "./project.types.js";
 
 // Return the project list in the order chosen by the repository.
-export async function getProjects(
-  filters: Parameters<typeof repository.findAll>[0],
-) {
+export async function getProjects(filters: Parameters<typeof repository.findAll>[0]) {
   return repository.findAll(filters);
 }
 
@@ -39,9 +34,7 @@ export async function getProjectStatistics(id: string) {
   return repository.getStatistics(id);
 }
 
-export async function createProject(
-  input: CreateProjectInput,
-) {
+export async function createProject(input: CreateProjectInput) {
   // Pass project data to the repository and return the inserted project.
   return repository.create(input);
 }
@@ -55,10 +48,7 @@ export async function deleteProject(id: string) {
   }
 }
 
-export async function updateProject(
-  id: string,
-  input: UpdateProjectInput,
-) {
+export async function updateProject(id: string, input: UpdateProjectInput) {
   const project = await repository.update(id, input);
 
   if (!project) {

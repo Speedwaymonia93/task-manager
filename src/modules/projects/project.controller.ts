@@ -1,8 +1,5 @@
 // Reserved for reading HTTP requests, calling the task service, and sending responses.
-import type {
-  Request,
-  Response,
-} from "express";
+import type { Request, Response } from "express";
 
 import * as service from "./project.service.js";
 
@@ -20,10 +17,7 @@ export async function getProjects(req: Request, res: Response) {
   res.status(200).json(projects);
 }
 
-export async function getProject(
-  req: Request,
-  res: Response,
-) {
+export async function getProject(req: Request, res: Response) {
   const id = projectIdSchema.parse(req.params.id);
 
   const project = await service.getProject(id);
@@ -45,24 +39,15 @@ export async function getProjectWithStatistics(req: Request, res: Response) {
   res.status(200).json(statistics);
 }
 
-export async function createProject(
-  req: Request,
-  res: Response,
-) {
+export async function createProject(req: Request, res: Response) {
   const input = createProjectSchema.parse(req.body);
 
   const project = await service.createProject(input);
 
-  res
-    .location(`/api/v1/projects/${project.id}`)
-    .status(201)
-    .json(project);
+  res.location(`/api/v1/projects/${project.id}`).status(201).json(project);
 }
 
-export async function deleteProject(
-  req: Request,
-  res: Response,
-) {
+export async function deleteProject(req: Request, res: Response) {
   const id = projectIdSchema.parse(req.params.id);
 
   await service.deleteProject(id);
@@ -70,10 +55,7 @@ export async function deleteProject(
   res.status(204).send();
 }
 
-export async function updateProject(
-  req: Request,
-  res: Response,
-) {
+export async function updateProject(req: Request, res: Response) {
   const id = projectIdSchema.parse(req.params.id);
 
   const input = updateProjectSchema.parse(req.body);

@@ -1,12 +1,7 @@
-// Keep SQL and database result handling here so the service can work with projects directly.
-import { pool } from "../../config/database.js";
+// Keep Prisma queries and database result handling here so the service can work with projects directly.
 import { prisma } from "../../config/prisma.js";
 
-import type {
-  Project,
-  CreateProjectInput,
-  UpdateProjectInput,
-} from "./project.types.js";
+import type { Project, CreateProjectInput, UpdateProjectInput } from "./project.types.js";
 
 // Return all project rows with the newest creation timestamps first. The query generic describes the expected row shape.
 interface ProjectFilters {
@@ -24,9 +19,10 @@ interface ProjectStatistics {
 export async function findAll(filters: ProjectFilters): Promise<Project[]> {
   return prisma.projects.findMany({
     where: {
-      name: filters.search === undefined
-        ? undefined
-        : { contains: filters.search, mode: "insensitive" },
+      name:
+        filters.search === undefined
+          ? undefined
+          : { contains: filters.search, mode: "insensitive" },
     },
     // The ID keeps the order consistent when timestamps match.
     orderBy: [{ created_at: "desc" }, { id: "desc" }],
@@ -49,10 +45,7 @@ export async function remove(id: string): Promise<boolean> {
   return count > 0;
 }
 
-export async function update(
-  id: string,
-  input: UpdateProjectInput,
-): Promise<Project | null> {
+export async function update(id: string, input: UpdateProjectInput): Promise<Project | null> {
   const [project] = await prisma.projects.updateManyAndReturn({
     where: { id },
     data: input,
@@ -62,18 +55,14 @@ export async function update(
   return project ?? null;
 }
 
-export async function getStatistics(
-  projectId: string,
-): Promise<ProjectStatistics> {
+export async function getStatistics(projectId: string): Promise<ProjectStatistics> {
   const groups = await prisma.tasks.groupBy({
     by: ["status"],
     where: { project_id: projectId },
     _count: { _all: true },
   });
 
-  const counts = new Map(
-    groups.map(({ status, _count }) => [status, _count._all]),
-  );
+  const counts = new Map(groups.map(({ status, _count }) => [status, _count._all]));
 
   // groupBy only returns statuses that have matching tasks.
   return {

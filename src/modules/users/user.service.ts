@@ -3,15 +3,10 @@ import * as repository from "./user.repository.js";
 import { AppError } from "../../errors/AppError.js";
 
 // Import the input shape for type checking. This import is removed from the emitted JavaScript.
-import type {
-  CreateUserInput,
-  UpdateUserInput,
-} from "./user.types.js";
+import type { CreateUserInput, UpdateUserInput } from "./user.types.js";
 
 // Return the user list in the order chosen by the repository.
-export async function getUsers(
-  filters: Parameters<typeof repository.findAll>[0],
-) {
+export async function getUsers(filters: Parameters<typeof repository.findAll>[0]) {
   return repository.findAll(filters);
 }
 
@@ -27,9 +22,7 @@ export async function getUser(id: string) {
   return user;
 }
 
-export async function createUser(
-  input: CreateUserInput,
-) {
+export async function createUser(input: CreateUserInput) {
   // Pass user data to the repository and return the inserted user.
   return repository.create(input);
 }
@@ -43,10 +36,7 @@ export async function deleteUser(id: string) {
   }
 }
 
-export async function updateUser(
-  id: string,
-  input: UpdateUserInput,
-) {
+export async function updateUser(id: string, input: UpdateUserInput) {
   const user = await repository.update(id, input);
 
   if (!user) {

@@ -1,13 +1,7 @@
 // Literal unions restrict status and priority in TypeScript. PostgreSQL enforces its own CHECK constraints.
-export type TaskStatus =
-  | "TODO"
-  | "IN_PROGRESS"
-  | "DONE";
+export type TaskStatus = "TODO" | "IN_PROGRESS" | "DONE";
 
-export type TaskPriority =
-  | "LOW"
-  | "MEDIUM"
-  | "HIGH";
+export type TaskPriority = "LOW" | "MEDIUM" | "HIGH";
 
 // Shape of a task row. UUID values are represented as strings in Node.
 export interface Task {

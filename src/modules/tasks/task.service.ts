@@ -3,15 +3,10 @@ import * as repository from "./task.repository.js";
 import { AppError } from "../../errors/AppError.js";
 
 // Import the input shape for type checking. This import is removed from the emitted JavaScript.
-import type {
-  CreateTaskInput,
-  UpdateTaskRequest,
-} from "./task.types.js";
+import type { CreateTaskInput, UpdateTaskRequest } from "./task.types.js";
 
 // Return the task list in the order chosen by the repository.
-export async function getTasks(
-  filters: Parameters<typeof repository.findAll>[0],
-) {
+export async function getTasks(filters: Parameters<typeof repository.findAll>[0]) {
   return repository.findAll(filters);
 }
 
@@ -27,9 +22,7 @@ export async function getTask(id: string) {
   return task;
 }
 
-export async function createTask(
-  input: CreateTaskInput,
-) {
+export async function createTask(input: CreateTaskInput) {
   // Pass task data to the repository and return the inserted task.
   return repository.create(input);
 }
