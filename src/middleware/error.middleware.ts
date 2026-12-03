@@ -58,13 +58,23 @@ export function errorHandler(
       return;
     }
 
-    if (error.code === "23505") {
-      res.status(409).json({
-        error: "Resource already exists",
-      });
+    if (typeof error === "object" && error !== null && "code" in error) {
+  // Foreign-key violation, such as a project referring to a missing owner.
+  if (error.code === "23503" || error.code === "P2003") {
+    res.status(409).json({
+      error: "Referenced resource does not exist or is in use",
+    });
+    return;
+  }
 
-      return;
-    }
+  // Unique constraint violation, such as an email that already exists.
+  if (error.code === "23505" || error.code === "P2002") {
+    res.status(409).json({
+      error: "Resource already exists",
+    });
+    return;
+  }
+}
   }
 
   console.error(error);

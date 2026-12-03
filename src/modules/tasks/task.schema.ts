@@ -27,6 +27,8 @@ export const updateTaskSchema = z.object({
 
   description: z.string().max(5000).nullable().optional(),
 
+  expectedVersion: z.number().int().min(1).max(2_147_483_647),
+  
   status: z.enum([
     "TODO",
     "IN_PROGRESS",
@@ -39,8 +41,8 @@ export const updateTaskSchema = z.object({
     "HIGH",
   ]).optional(),
 }).strict().refine(
-  data => Object.keys(data).length > 0,
-  { message: "At least one field is required" },
+  ({ expectedVersion, ...changes }) => Object.keys(changes).length > 0,
+  { message: "At least one task field is required" },
 );
 
 export const taskQuerySchema = z.object({
