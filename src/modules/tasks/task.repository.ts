@@ -1,5 +1,4 @@
-// Keep SQL and database result handling here so the service can work with tasks directly.
-import { pool } from "../../config/database.js";
+// Keep Prisma queries and database result handling here so the service can work with tasks directly.
 import { prisma } from "../../config/prisma.js";
 import type { tasks as PrismaTask } from "../../generated/prisma/client.js";
 
@@ -35,9 +34,10 @@ export async function findAll(filters: TaskFilters): Promise<Task[]> {
     where: {
       status: filters.status,
       priority: filters.priority,
-      title: filters.search === undefined
-        ? undefined
-        : { contains: filters.search, mode: "insensitive" },
+      title:
+        filters.search === undefined
+          ? undefined
+          : { contains: filters.search, mode: "insensitive" },
     },
     // The ID breaks ties when two tasks have the same timestamp.
     orderBy: [{ created_at: "desc" }, { id: "desc" }],
@@ -47,7 +47,6 @@ export async function findAll(filters: TaskFilters): Promise<Task[]> {
 
   return rows.map(toTask);
 }
-
 
 export async function findById(id: string): Promise<Task | null> {
   const row = await prisma.tasks.findUnique({ where: { id } });
@@ -63,7 +62,6 @@ export async function findByProjectId(projectId: string): Promise<Task[]> {
 
   return rows.map(toTask);
 }
-
 
 export async function create(input: CreateTaskInput): Promise<Task> {
   const row = await prisma.tasks.create({

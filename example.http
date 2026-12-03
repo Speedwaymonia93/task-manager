@@ -1,104 +1,100 @@
-# GET http://localhost:3000/api/v1/tasks HTTP/1.1
+# Use localhost for development. To test Render, replace baseUrl with
+# https://task-manager-0oog.onrender.com. Run the creation requests again
+# after switching servers so the named responses contain IDs from that database.
+@baseUrl = http://localhost:3000
 
-
-# POST http://localhost:3000/api/v1/tasks HTTP/1.1
-# content-type: application/json
-
-# {
-#   "project_id": "b60d75a7-2d8c-4075-89c1-cfb354700aea",
-#   "title": "Test",
-#   "priority": "t"
-# }
-
-#  DELETE http://localhost:3000/api/v1/tasks/52f2f8d8-8819-4b1b-ae97-b27a997bd23f HTTP/1.1
+### Users
+# List users whose name or email contains "alice", up to five results.
+GET {{baseUrl}}/api/v1/users?search=alice&page=1&limit=5
 
 ###
-# @name getTaskForUpdate
-GET http://localhost:3000/api/v1/tasks/1453e0c5-7250-4a64-8a93-46a849dd9227
-
-###
-PATCH http://localhost:3000/api/v1/tasks/1453e0c5-7250-4a64-8a93-46a849dd9227
-Content-Type: application/json
-
-{
-  "description": "Updated description 2",
-  "expectedVersion": {{getTaskForUpdate.response.body.$.version}}
-}
-###
-###
-
-# GET http://localhost:3000/api/v1/projects/b60d75a7-2d8c-4075-89c1-cfb354700aea HTTP/1.1
-
-#  POST http://localhost:3000/api/v1/projects HTTP/1.1
-# content-type: application/json
-
-# {
-#   "name": "Test 3",
-#   "owner_id": "28aa8b33-cc85-4bb3-8d5f-5d5c1960aa3b"
-# }
-
-#  DELETE http://localhost:3000/api/v1/projects/b60d75a7-2d8c-4075-89c1-cfb354700aea HTTP/1.1
-
-# PATCH http://localhost:3000/api/v1/projects/584eabb8-ae17-45a4-a57b-70ba7f978e98 HTTP/1.1
-# Content-Type: application/json
-
-# {
-#   "name": "Updated name 2"
-# }
-
-# GET http://localhost:3000/api/v1/projects/584eabb8-ae17-45a4-a57b-70ba7f978e98/statistics HTTP/1.1
-
-# PATCH http://localhost:3000/api/v1/users/6bc473f0-5b35-4c91-ad91-3d60ab423814 HTTP/1.1
-#  Content-Type: application/json
-
-# {
-#   "name": "Bob ROSS",
-#   "email": "bob3@example.com"
-# }
-
-@baseUrl = https://task-manager-0oog.onrender.com
-
-### 1. Create a test user
+# Create a test user. Change the email before repeating this POST.
 # @name createUser
 POST {{baseUrl}}/api/v1/users
 Content-Type: application/json
 
 {
-  "name": "Render Test User",
-  "email": "render-test@example.com"
+  "name": "REST Client Test User",
+  "email": "rest-client-test@example.com"
 }
 
-### 2. Create a project owned by that user
+###
+# Rename the test user created above. Its email stays the same.
+PATCH {{baseUrl}}/api/v1/users/{{createUser.response.body.$.id}}
+Content-Type: application/json
+
+{
+  "name": "Updated REST Client Test User"
+}
+
+### Projects
+# Create a project using the user ID returned by createUser.
 # @name createProject
 POST {{baseUrl}}/api/v1/projects
 Content-Type: application/json
 
 {
-  "name": "Render API Test",
+  "name": "REST Client Test Project",
   "owner_id": "{{createUser.response.body.$.id}}"
 }
 
-### 3. Create a task in that project
+###
+# Fetch the project created above by its ID.
+GET {{baseUrl}}/api/v1/projects/{{createProject.response.body.$.id}}
+
+###
+# Rename the test project.
+PATCH {{baseUrl}}/api/v1/projects/{{createProject.response.body.$.id}}
+Content-Type: application/json
+
+{
+  "name": "Updated REST Client Test Project"
+}
+
+###
+# Show the project's total task count and counts by status.
+GET {{baseUrl}}/api/v1/projects/{{createProject.response.body.$.id}}/statistics
+
+### Tasks
+# List TODO tasks, up to five results on the first page.
+GET {{baseUrl}}/api/v1/tasks?status=TODO&page=1&limit=5
+
+###
+# Create a high-priority task belonging to the project created above.
+# @name createTask
 POST {{baseUrl}}/api/v1/tasks
 Content-Type: application/json
 
 {
   "project_id": "{{createProject.response.body.$.id}}",
-  "title": "Verify task creation on Render",
+  "title": "Verify task creation",
   "priority": "HIGH"
 }
 
-### 4. List the tasks
-# GET {{baseUrl}}/api/v1/tasks
+###
+# Read the task's current version before sending the PATCH below.
+# @name getTaskForUpdate
+GET {{baseUrl}}/api/v1/tasks/{{createTask.response.body.$.id}}
 
-# GET http://localhost:3000/api/v1/users?search=alice&page=1&limit=5 HTTP/1.1
-
-PATCH http://localhost:3000/api/v1/tasks/1453e0c5-7250-4a64-8a93-46a849dd9227
+###
+# Update the description using the version returned by the GET above.
+# Send this PATCH again without refreshing the GET to test a 409 conflict.
+PATCH {{baseUrl}}/api/v1/tasks/{{createTask.response.body.$.id}}
 Content-Type: application/json
 
 {
-  "title": "Test optimistic locking",
-  "expectedVersion": 2
+  "description": "Updated through REST Client",
+  "expectedVersion": {{getTaskForUpdate.response.body.$.version}}
 }
 
-# GET http://localhost:3000/api/v1/tasks/1453e0c5-7250-4a64-8a93-46a849dd9227
+### Cleanup
+# Delete the task created in this file. A successful delete returns 204.
+DELETE {{baseUrl}}/api/v1/tasks/{{createTask.response.body.$.id}}
+
+###
+# Delete the test project. PostgreSQL also deletes any tasks still in it.
+DELETE {{baseUrl}}/api/v1/projects/{{createProject.response.body.$.id}}
+
+###
+# Delete the test user after deleting the project it owns.
+DELETE {{baseUrl}}/api/v1/users/{{createUser.response.body.$.id}}
