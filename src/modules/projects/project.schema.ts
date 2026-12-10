@@ -5,7 +5,6 @@ export const projectIdSchema = z.string().uuid();
 
 export const createProjectSchema = z
   .object({
-    owner_id: z.string().uuid(),
     name: z.string().trim().min(1).max(200),
   })
   .strict();

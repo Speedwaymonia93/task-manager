@@ -1,0 +1,74 @@
+@api = http://localhost:3000/api/v1
+@origin = http://localhost:3000
+@ownerEmail = alice-new@example.com
+
+### Log in as the task's project owner (200)
+# Sets the cookie and provides the token for the setup, task, and cleanup writes.
+# @name taskLogin
+POST {{api}}/auth/login
+Origin: {{origin}}
+Content-Type: application/json
+
+{
+  "email": "{{ownerEmail}}",
+  "password": "{{$dotenv PHASE8_ALICE_PASSWORD}}"
+}
+
+### Create a disposable project (201)
+# Gives the task an owned project without relying on another request file.
+# @name taskProject
+POST {{api}}/projects
+Origin: {{origin}}
+X-CSRF-Token: {{taskLogin.response.body.$.csrfToken}}
+Content-Type: application/json
+
+{
+  "name": "REST Client Task Fixture"
+}
+
+### Create a high-priority task (201)
+# Adds a task to the owned project. PostgreSQL defaults its status to TODO.
+# @name taskFixture
+POST {{api}}/tasks
+Origin: {{origin}}
+X-CSRF-Token: {{taskLogin.response.body.$.csrfToken}}
+Content-Type: application/json
+
+{
+  "project_id": "{{taskProject.response.body.$.id}}",
+  "title": "Verify task creation",
+  "priority": "HIGH"
+}
+
+### List the owner's TODO tasks (200)
+# Returns up to five matching tasks on the first page.
+GET {{api}}/tasks?status=TODO&page=1&limit=5
+
+### Fetch the task and its current version (200)
+# Saves the row version for the next PATCH.
+# @name readTaskVersion
+GET {{api}}/tasks/{{taskFixture.response.body.$.id}}
+
+### Update the task description (200)
+# Resend without rerunning the GET to expect 409 from optimistic locking.
+PATCH {{api}}/tasks/{{taskFixture.response.body.$.id}}
+Origin: {{origin}}
+X-CSRF-Token: {{taskLogin.response.body.$.csrfToken}}
+Content-Type: application/json
+
+{
+  "description": "Updated through REST Client",
+  "expectedVersion": {{readTaskVersion.response.body.$.version}}
+}
+
+### Delete the disposable task (204)
+# Run after finishing the update examples.
+DELETE {{api}}/tasks/{{taskFixture.response.body.$.id}}
+Origin: {{origin}}
+X-CSRF-Token: {{taskLogin.response.body.$.csrfToken}}
+
+### Delete the disposable project (204)
+# Removes the project created for this test.
+DELETE {{api}}/projects/{{taskProject.response.body.$.id}}
+Origin: {{origin}}
+X-CSRF-Token: {{taskLogin.response.body.$.csrfToken}}

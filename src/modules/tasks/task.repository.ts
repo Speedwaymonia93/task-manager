@@ -29,7 +29,7 @@ function toTask(row: PrismaTask): Task {
   };
 }
 
-export async function findAll(filters: TaskFilters): Promise<Task[]> {
+export async function findAll(filters: TaskFilters, ownerId: string): Promise<Task[]> {
   const rows = await prisma.tasks.findMany({
     where: {
       status: filters.status,
@@ -38,6 +38,7 @@ export async function findAll(filters: TaskFilters): Promise<Task[]> {
         filters.search === undefined
           ? undefined
           : { contains: filters.search, mode: "insensitive" },
+      projects: { is: { owner_id: ownerId } },
     },
     // The ID breaks ties when two tasks have the same timestamp.
     orderBy: [{ created_at: "desc" }, { id: "desc" }],
@@ -48,36 +49,50 @@ export async function findAll(filters: TaskFilters): Promise<Task[]> {
   return rows.map(toTask);
 }
 
-export async function findById(id: string): Promise<Task | null> {
-  const row = await prisma.tasks.findUnique({ where: { id } });
+export async function findById(id: string, ownerId: string): Promise<Task | null> {
+  const row = await prisma.tasks.findUnique({ where: { id, projects: { is: { owner_id: ownerId } } } });
 
   return row ? toTask(row) : null;
 }
 
-export async function findByProjectId(projectId: string): Promise<Task[]> {
+export async function findByProjectId(
+  projectId: string,
+  ownerId: string,
+): Promise<Task[]> {
   const rows = await prisma.tasks.findMany({
-    where: { project_id: projectId },
+    where: {
+      project_id: projectId,
+      projects: { is: { owner_id: ownerId } },
+    },
     orderBy: [{ created_at: "desc" }, { id: "desc" }],
   });
 
   return rows.map(toTask);
 }
 
-export async function create(input: CreateTaskInput): Promise<Task> {
-  const row = await prisma.tasks.create({
-    data: {
-      project_id: input.project_id,
-      title: input.title,
-      description: input.description ?? null,
-      priority: input.priority ?? "MEDIUM",
-    },
-  });
+export async function create(
+  input: CreateTaskInput,
+  ownerId: string,
+): Promise<Task | null> {
+  // If the project is missing or belongs to someone else, SELECT yields no row.
+  const [row] = await prisma.$queryRaw<PrismaTask[]>`
+    INSERT INTO tasks (project_id, title, description, priority)
+    SELECT
+      p.id,
+      ${input.title}::text,
+      ${input.description ?? null}::text,
+      ${input.priority ?? "MEDIUM"}::text
+    FROM projects AS p
+    WHERE p.id = ${input.project_id}::uuid
+      AND p.owner_id = ${ownerId}::uuid
+    RETURNING *
+  `;
 
-  return toTask(row);
+  return row ? toTask(row) : null;
 }
 
-export async function remove(id: string): Promise<boolean> {
-  const { count } = await prisma.tasks.deleteMany({ where: { id } });
+export async function remove(id: string, ownerId: string): Promise<boolean> {
+  const { count } = await prisma.tasks.deleteMany({ where: { id, projects: { is: { owner_id: ownerId } } } });
 
   // The service uses false to return a 404 for a missing task.
   return count > 0;
@@ -87,9 +102,10 @@ export async function update(
   id: string,
   input: UpdateTaskInput,
   expectedVersion: number,
+  ownerId: string,
 ): Promise<Task | null> {
   const [row] = await prisma.tasks.updateManyAndReturn({
-    where: { id, version: expectedVersion },
+    where: { id, version: expectedVersion, projects: { is: { owner_id: ownerId } } },
     data: {
       title: input.title,
       status: input.status,

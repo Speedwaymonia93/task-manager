@@ -45,5 +45,7 @@ model users {
   created_at DateTime   @default(now()) @db.Timestamptz(6)
   projects   projects[]
   tasks      tasks[]
+  password_hash String?
+  role          String  @default("USER")
 }
 

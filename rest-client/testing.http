@@ -1,0 +1,526 @@
+# Phase 10 integration walkthrough for localhost.
+# Start Postgres.app and npm run dev. Start with fresh counters and an empty cookie jar.
+# Run the numbered requests in order. Follow each pgAdmin, cookie, or restart note before sending.
+# Keep the rest-client/.env link and the existing Phase 8 password variables configured (see README.md).
+# Alice and Bob switch sessions in this file. For simultaneous sessions use a second client and
+# carry over the disposable IDs manually. Never save a real cookie, token, or password here.
+@api = http://localhost:3000/api/v1
+@origin = http://localhost:3000
+@phase10AliceEmail = alice-new@example.com
+@phase10BobEmail = admin@example.com
+@adminEmail = admin@example.com
+
+### 1. Anonymous · Verify /auth/me requires a session (401)
+# Start with an empty cookie jar. Disable REST Client: Remember Cookies For Subsequent Requests for steps 1–2 if needed. No Cookie header.
+GET {{api}}/auth/me
+
+### 2. Anonymous · Verify project listing requires a session (401)
+# Re-enable cookie remembering after this request. Keep the same localhost hostname throughout.
+GET {{api}}/projects
+
+### 3. Anonymous · Register a fresh regular account (201)
+# Expect role USER and no password or password_hash. The response email is used by later tests.
+# @name phase10Register
+POST {{api}}/auth/register
+Origin: {{origin}}
+Content-Type: application/json
+
+{
+  "name": "Phase 10 disposable user",
+  "email": "phase10-{{$guid}}@example.com",
+  "password": "{{$dotenv PHASE8_ALICE_PASSWORD}}"
+}
+
+### 4. Anonymous · Reject an invalid registration email (400)
+POST {{api}}/auth/register
+Origin: {{origin}}
+Content-Type: application/json
+
+{
+  "name": "Phase 10 disposable user",
+  "email": "not-an-email",
+  "password": "{{$dotenv PHASE8_ALICE_PASSWORD}}"
+}
+
+### 5. Anonymous · Reject a short registration password (400)
+POST {{api}}/auth/register
+Origin: {{origin}}
+Content-Type: application/json
+
+{
+  "name": "Phase 10 disposable user",
+  "email": "short-{{$guid}}@example.com",
+  "password": "too-short"
+}
+
+### 6. Anonymous · Reject a duplicate email (409)
+POST {{api}}/auth/register
+Origin: {{origin}}
+Content-Type: application/json
+
+{
+  "name": "Phase 10 disposable user",
+  "email": "{{phase10Register.response.body.$.email}}",
+  "password": "{{$dotenv PHASE8_ALICE_PASSWORD}}"
+}
+
+### 7. Anonymous · Reject a client-supplied ADMIN role (400)
+# pgAdmin: open Query Tool on the same local database as the API (normally task_management_migrations).
+# Use the email from step 3. Expect USER and has_argon2id_hash = true.
+# SELECT email, role, COALESCE(password_hash LIKE '$argon2id$%', false) AS has_argon2id_hash
+# FROM public.users WHERE lower(email) = lower('PASTE_STEP_3_EMAIL');
+# These five registration requests exhaust a fresh registration window. Run rate-limit tests at the end.
+POST {{api}}/auth/register
+Origin: {{origin}}
+Content-Type: application/json
+
+{
+  "name": "Phase 10 disposable user",
+  "email": "role-{{$guid}}@example.com",
+  "password": "{{$dotenv PHASE8_ALICE_PASSWORD}}",
+  "role": "ADMIN"
+}
+
+### 8. Anonymous · Reject an incorrect password (401)
+# Expect the same "Invalid email or password" message as the next request.
+POST {{api}}/auth/login
+Origin: {{origin}}
+Content-Type: application/json
+
+{
+  "email": "{{phase10Register.response.body.$.email}}",
+  "password": "phase10-deliberately-wrong-password"
+}
+
+### 9. Anonymous · Reject an unknown email (401)
+# Compare the status and JSON body with step 8.
+POST {{api}}/auth/login
+Origin: {{origin}}
+Content-Type: application/json
+
+{
+  "email": "unknown-{{$guid}}@example.com",
+  "password": "{{$dotenv PHASE8_ALICE_PASSWORD}}"
+}
+
+### 10. Disposable user · Log in with valid credentials (200)
+# Check for Set-Cookie with task.sid, a csrfToken, and public user fields only. Keep the cookie private.
+# @name phase10FirstLogin
+POST {{api}}/auth/login
+Origin: {{origin}}
+Content-Type: application/json
+
+{
+  "email": "{{phase10Register.response.body.$.email}}",
+  "password": "{{$dotenv PHASE8_ALICE_PASSWORD}}"
+}
+
+### 11. Disposable user · Log in again with the first session still active (200)
+# Compare Set-Cookie with step 10. The session ID should change. REST Client now uses the new cookie.
+# @name phase10CurrentLogin
+POST {{api}}/auth/login
+Origin: {{origin}}
+Content-Type: application/json
+
+{
+  "email": "{{phase10Register.response.body.$.email}}",
+  "password": "{{$dotenv PHASE8_ALICE_PASSWORD}}"
+}
+
+### 12. Disposable user · Verify the session survives a Node restart (200)
+# Before sending, optionally call /auth/me once and note the authenticated user ID. In pgAdmin, check for a row:
+# SELECT expire, sess->>'userId' AS user_id, sess->>'authenticatedAt' IS NOT NULL AS has_auth_timestamp
+# FROM public."session" WHERE sess->>'userId' = 'PASTE_STEP_3_USER_UUID';
+# Stop only Node with Ctrl+C and run npm run dev again. Keep Postgres.app, SESSION_SECRET, and the cookie jar intact.
+# Send this GET without logging in again. Expect the same user and no password hash.
+GET {{api}}/auth/me
+
+### 13. Disposable user · Test idle expiration (401)
+# Before sending, find the live row for the disposable user from step 3:
+# SELECT sid, expire FROM public."session"
+# WHERE sess->>'userId' = 'PASTE_STEP_3_USER_UUID' ORDER BY expire DESC;
+# Use the sid of the current session privately. Expect UPDATE 1. Do not copy the sid into this file.
+# UPDATE public."session" SET expire = CURRENT_TIMESTAMP - INTERVAL '1 minute'
+# WHERE sid = 'PASTE_CURRENT_TEST_SID' AND sess->>'userId' = 'PASTE_STEP_3_USER_UUID';
+# Send with the cookie still in the jar. Expect "Authentication required".
+GET {{api}}/auth/me
+
+### 14. Disposable user · Start a fresh session for the absolute timeout test (200)
+# Use the same account. Identify the new live session row with the SELECT from step 13.
+POST {{api}}/auth/login
+Origin: {{origin}}
+Content-Type: application/json
+
+{
+  "email": "{{phase10Register.response.body.$.email}}",
+  "password": "{{$dotenv PHASE8_ALICE_PASSWORD}}"
+}
+
+### 15. Disposable user · Test absolute expiration (401)
+# In pgAdmin, use the new sid and keep expire in the future so only the absolute timeout is tested.
+# UPDATE public."session"
+# SET sess = jsonb_set(sess::jsonb, '{authenticatedAt}',
+#   to_jsonb(floor(extract(epoch FROM now() - INTERVAL '9 hours') * 1000)::bigint))::json
+# WHERE sid = 'PASTE_NEW_TEST_SID' AND sess->>'userId' = 'PASTE_STEP_3_USER_UUID'
+#   AND expire > CURRENT_TIMESTAMP;
+# Expect UPDATE 1. Then send this GET. Expect "Session expired".
+GET {{api}}/auth/me
+
+### 16. Disposable user · Start a fresh session for the logout test (200)
+# Privately copy only task.sid=... from Set-Cookie before the first semicolon. Also note the current sid in pgAdmin using step 13.
+# @name phase10LogoutLogin
+POST {{api}}/auth/login
+Origin: {{origin}}
+Content-Type: application/json
+
+{
+  "email": "{{phase10Register.response.body.$.email}}",
+  "password": "{{$dotenv PHASE8_ALICE_PASSWORD}}"
+}
+
+### 17. Disposable user · Verify a regular user is denied the admin list (403)
+GET {{api}}/users
+
+### 18. Disposable user · Log out (204)
+# In pgAdmin, check that SELECT EXISTS (SELECT 1 FROM public."session" WHERE sid = 'PASTE_LOGOUT_TEST_SID'); returns false.
+POST {{api}}/auth/logout
+Origin: {{origin}}
+X-CSRF-Token: {{phase10LogoutLogin.response.body.$.csrfToken}}
+
+### 19. Anonymous · Verify the cookie jar no longer authenticates (401)
+GET {{api}}/auth/me
+
+### 20. Anonymous · Replay the pre-logout cookie (401)
+# Temporarily disable REST Client cookie remembering. Add Cookie: task.sid=... with the exact value saved in step 16.
+# Use the private value only for this local request. Remove that header immediately afterward and re-enable cookie remembering.
+# Expect "Authentication required" even when the old cookie is supplied.
+GET {{api}}/auth/me
+
+# Ownership, pagination, and admin checks
+
+### 21. Alice · Sign in (200)
+# Ownership tests start here. Cookie remembering must be enabled. Follow the Alice/Bob login and logout order.
+# Sets Alice's cookie and returns the token for her first session.
+# @name phase10AliceLogin
+POST {{api}}/auth/login
+Origin: {{origin}}
+Content-Type: application/json
+
+{
+  "email": "{{phase10AliceEmail}}",
+  "password": "{{$dotenv PHASE8_ALICE_PASSWORD}}"
+}
+
+### 22. Alice · Create a disposable project (201)
+# The server sets owner_id from Alice's session.
+# @name phase10AliceProject
+POST {{api}}/projects
+Origin: {{origin}}
+X-CSRF-Token: {{phase10AliceLogin.response.body.$.csrfToken}}
+Content-Type: application/json
+
+{
+  "name": "Phase 10 ownership test"
+}
+
+### 23. Alice · Create a task in her project (201)
+# Saves the task ID and starting version for the ownership tests.
+# @name phase10AliceTask
+POST {{api}}/tasks
+Origin: {{origin}}
+X-CSRF-Token: {{phase10AliceLogin.response.body.$.csrfToken}}
+Content-Type: application/json
+
+{
+  "project_id": "{{phase10AliceProject.response.body.$.id}}",
+  "title": "Phase 10 ownership task"
+}
+
+### 24. Alice · Sign out before switching accounts (204)
+POST {{api}}/auth/logout
+Origin: {{origin}}
+X-CSRF-Token: {{phase10AliceLogin.response.body.$.csrfToken}}
+
+### 25. Bob · Sign in (200)
+# Bob's own cookie and token let his writes reach the ownership checks.
+# @name phase10BobLogin
+POST {{api}}/auth/login
+Origin: {{origin}}
+Content-Type: application/json
+
+{
+  "email": "{{phase10BobEmail}}",
+  "password": "{{$dotenv PHASE8_BOB_PASSWORD}}"
+}
+
+### 26. Bob · Verify the session is Bob's (200)
+# Confirm Bob is active. The default second account is the admin test user. Admin role still grants no access to Alice’s project.
+GET {{api}}/auth/me
+
+### 27. Bob · List projects. Alice's project should be absent (200)
+# Check the returned IDs. Alice’s project must be absent.
+GET {{api}}/projects?page=1&limit=1
+
+### 28. Bob · Check page two of his project list (200)
+# Only Bob-owned projects may appear.
+GET {{api}}/projects?page=2&limit=1
+
+### 29. Bob · List tasks. Alice's task should be absent (200)
+# Alice’s task must be absent. The following direct reads and writes also check her exact IDs.
+GET {{api}}/tasks?page=1&limit=1
+
+### 30. Bob · Check page two of his task list (200)
+# Alice’s task must be absent here as well.
+GET {{api}}/tasks?page=2&limit=1
+
+### 31. Bob · Try reading Alice's project (404)
+GET {{api}}/projects/{{phase10AliceProject.response.body.$.id}}
+
+### 32. Bob · Try listing tasks from Alice's project (404)
+GET {{api}}/projects/{{phase10AliceProject.response.body.$.id}}/tasks
+
+### 33. Bob · Try reading statistics for Alice's project (404)
+GET {{api}}/projects/{{phase10AliceProject.response.body.$.id}}/statistics
+
+### 34. Bob · Try reading Alice's task directly (404)
+GET {{api}}/tasks/{{phase10AliceTask.response.body.$.id}}
+
+### 35. Bob · Try creating a task in Alice's project (404)
+POST {{api}}/tasks
+Origin: {{origin}}
+X-CSRF-Token: {{phase10BobLogin.response.body.$.csrfToken}}
+Content-Type: application/json
+
+{
+  "project_id": "{{phase10AliceProject.response.body.$.id}}",
+  "title": "This task should not be created"
+}
+
+### 36. Bob · Try renaming Alice's project (404)
+PATCH {{api}}/projects/{{phase10AliceProject.response.body.$.id}}
+Origin: {{origin}}
+X-CSRF-Token: {{phase10BobLogin.response.body.$.csrfToken}}
+Content-Type: application/json
+
+{
+  "name": "This project name should not change"
+}
+
+### 37. Bob · Try editing Alice's task using the task's starting version (404)
+PATCH {{api}}/tasks/{{phase10AliceTask.response.body.$.id}}
+Origin: {{origin}}
+X-CSRF-Token: {{phase10BobLogin.response.body.$.csrfToken}}
+Content-Type: application/json
+
+{
+  "title": "This task title should not change",
+  "expectedVersion": {{phase10AliceTask.response.body.$.version}}
+}
+
+### 38. Bob · Try deleting Alice's disposable task (404)
+DELETE {{api}}/tasks/{{phase10AliceTask.response.body.$.id}}
+Origin: {{origin}}
+X-CSRF-Token: {{phase10BobLogin.response.body.$.csrfToken}}
+
+### 39. Bob · Try deleting Alice's disposable project (404)
+DELETE {{api}}/projects/{{phase10AliceProject.response.body.$.id}}
+Origin: {{origin}}
+X-CSRF-Token: {{phase10BobLogin.response.body.$.csrfToken}}
+
+### 40. Bob · Sign out before switching back to Alice (204)
+POST {{api}}/auth/logout
+Origin: {{origin}}
+X-CSRF-Token: {{phase10BobLogin.response.body.$.csrfToken}}
+
+### 41. Alice · Sign back in (200)
+# This creates a fresh session and a new CSRF token.
+# @name phase10AliceRelogin
+POST {{api}}/auth/login
+Origin: {{origin}}
+Content-Type: application/json
+
+{
+  "email": "{{phase10AliceEmail}}",
+  "password": "{{$dotenv PHASE8_ALICE_PASSWORD}}"
+}
+
+### 42. Alice · Verify the session is Alice's (200)
+GET {{api}}/auth/me
+
+### 43. Alice · Verify her project still exists and its name is unchanged (200)
+GET {{api}}/projects/{{phase10AliceProject.response.body.$.id}}
+
+### 44. Alice · Verify the project still contains only the original task (200)
+GET {{api}}/projects/{{phase10AliceProject.response.body.$.id}}/tasks
+
+### 45. Alice · Check statistics for her project (200)
+# Expect total 1 and todo 1 before the owner update. Bob’s rejected insert did not add a task.
+GET {{api}}/projects/{{phase10AliceProject.response.body.$.id}}/statistics
+
+### 46. Alice · Read the original task and its current version (200)
+# @name phase10TaskVersion
+GET {{api}}/tasks/{{phase10AliceTask.response.body.$.id}}
+
+### 47. Alice · Update her own task (200)
+# Expect version to increment on this request. Resend this exact PATCH without rerunning the GET to expect 409.
+# Resend this exact request without rerunning the GET above to expect 409.
+PATCH {{api}}/tasks/{{phase10AliceTask.response.body.$.id}}
+Origin: {{origin}}
+X-CSRF-Token: {{phase10AliceRelogin.response.body.$.csrfToken}}
+Content-Type: application/json
+
+{
+  "title": "Updated by the owner",
+  "expectedVersion": {{phase10TaskVersion.response.body.$.version}}
+}
+
+### 48. Alice · Clean up her disposable project (204)
+# Deletes only the project created by this flow and its test task via cascade.
+DELETE {{api}}/projects/{{phase10AliceProject.response.body.$.id}}
+Origin: {{origin}}
+X-CSRF-Token: {{phase10AliceRelogin.response.body.$.csrfToken}}
+
+### 49. Alice · Log out before the admin cleanup (204)
+POST {{api}}/auth/logout
+Origin: {{origin}}
+X-CSRF-Token: {{phase10AliceRelogin.response.body.$.csrfToken}}
+
+### 50. Admin · Log in for user-list and cleanup checks (200)
+# Use the promoted admin account. If using a distinct Bob, configure his password in PHASE10_BOB_PASSWORD and update his login block.
+# @name phase10AdminLogin
+POST {{api}}/auth/login
+Origin: {{origin}}
+Content-Type: application/json
+
+{
+  "email": "{{adminEmail}}",
+  "password": "{{$dotenv PHASE8_BOB_PASSWORD}}"
+}
+
+### 51. Admin · Verify the admin user list is accessible (200)
+# The response should contain only public user fields.
+GET {{api}}/users
+
+### 52. Admin · Delete the disposable registration account (204)
+DELETE {{api}}/users/{{phase10Register.response.body.$.id}}
+Origin: {{origin}}
+X-CSRF-Token: {{phase10AdminLogin.response.body.$.csrfToken}}
+
+### 53. Admin · End the admin session (204)
+POST {{api}}/auth/logout
+Origin: {{origin}}
+X-CSRF-Token: {{phase10AdminLogin.response.body.$.csrfToken}}
+
+### 54. Anonymous · Login without Origin (403)
+# The origin guard rejects the request before login validation.
+# Expected error is "Untrusted request origin".
+POST {{api}}/auth/login
+Content-Type: application/json
+
+{}
+
+### 55. Anonymous · Registration from the wrong origin (403)
+# The same guard protects registration. No account is created.
+# Expected error is "Untrusted request origin".
+POST {{api}}/auth/register
+Origin: http://untrusted.example
+Content-Type: application/json
+
+{}
+
+### 56. Anonymous · Log in from the trusted origin (200)
+# Check for Set-Cookie. REST Client saves the cookie, and the response supplies the CSRF token.
+# @name phase10SecurityLogin
+POST {{api}}/auth/login
+Origin: {{origin}}
+Content-Type: application/json
+
+{
+  "email": "{{phase10AliceEmail}}",
+  "password": "{{$dotenv PHASE8_ALICE_PASSWORD}}"
+}
+
+### 57. Alice · Try creating a project without CSRF (403)
+# The session and origin are valid, but the missing token blocks the write.
+# Expected error is "Invalid CSRF token".
+POST {{api}}/projects
+Origin: {{origin}}
+Content-Type: application/json
+
+{
+  "name": "Phase 9 security test"
+}
+
+### 58. Alice · Try creating a project with an incorrect CSRF token (403)
+# The token has the expected length but does not match the session.
+# Expected error is "Invalid CSRF token".
+POST {{api}}/projects
+Origin: {{origin}}
+X-CSRF-Token: 0000000000000000000000000000000000000000000000000000000000000000
+Content-Type: application/json
+
+{
+  "name": "Phase 9 security test"
+}
+
+### 59. Alice · Create a disposable project with the correct token (201)
+# Sends the token from step 3 together with the saved session cookie.
+# @name phase10SecurityProject
+POST {{api}}/projects
+Origin: {{origin}}
+X-CSRF-Token: {{phase10SecurityLogin.response.body.$.csrfToken}}
+Content-Type: application/json
+
+{
+  "name": "Phase 9 security test"
+}
+
+### 60. Alice · Delete the disposable project (204)
+# Cleans up the project created in step 7 before ending the session.
+DELETE {{api}}/projects/{{phase10SecurityProject.response.body.$.id}}
+Origin: {{origin}}
+X-CSRF-Token: {{phase10SecurityLogin.response.body.$.csrfToken}}
+
+### 61. Alice · Log out with the correct token (204)
+# Destroys the stored session and clears the cookie.
+POST {{api}}/auth/logout
+Origin: {{origin}}
+X-CSRF-Token: {{phase10SecurityLogin.response.body.$.csrfToken}}
+
+### 62. Anonymous · Verify the session is gone (401)
+# Expected error is "Authentication required".
+GET {{api}}/auth/me
+
+### 63. Anonymous · Check the response during a local database outage (500)
+# Run only on this disposable local setup. After the preceding logout, stop the local PostgreSQL server in Postgres.app.
+# Leave Node running and send this request, then start PostgreSQL again immediately.
+# Expect only {"error":"Internal server error"} in the response. In the Node terminal, check that logs omit passwords and cookies.
+# If you have hit the login limiter, restart Node first so the request reaches the database.
+POST {{api}}/auth/login
+Origin: {{origin}}
+Content-Type: application/json
+
+{
+  "email": "phase10-db-outage@example.com",
+  "password": "{{$dotenv PHASE8_ALICE_PASSWORD}}"
+}
+
+### 64. Anonymous · Verify PostgreSQL is reachable again (200)
+# Wait for PostgreSQL to finish starting before sending. Expect {"database":"connected"}.
+GET http://localhost:3000/health/db
+
+### 65. Anonymous · Test the login rate limit last (400, then 429)
+# Restart Node with Ctrl+C and npm run dev to reset the in-memory counters. Send this request 11 times within 15 minutes. Attempts 1–10 return 400 and attempt 11 returns 429.
+POST {{api}}/auth/login
+Origin: {{origin}}
+Content-Type: application/json
+
+{}
+
+### 66. Anonymous · Test the separate registration rate limit (400, then 429)
+# Send this request six times within 15 minutes. Attempts 1–5 return 400 and attempt 6 returns 429. Restart Node when finished to clear both counters.
+POST {{api}}/auth/register
+Origin: {{origin}}
+Content-Type: application/json
+
+{}

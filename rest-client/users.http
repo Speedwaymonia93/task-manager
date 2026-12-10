@@ -1,0 +1,53 @@
+@api = http://localhost:3000/api/v1
+@origin = http://localhost:3000
+@adminEmail = admin@example.com
+
+### Register a disposable account (201)
+# Creates a regular user for the admin lookup, update, and deletion tests.
+# @name disposableUser
+POST {{api}}/auth/register
+Origin: {{origin}}
+Content-Type: application/json
+
+{
+  "name": "REST Client Test User",
+  "email": "rest-client-{{$guid}}@example.com",
+  "password": "{{$dotenv PHASE8_ALICE_PASSWORD}}"
+}
+
+### Log in as the admin (200)
+# Use an account that already has the ADMIN role.
+# @name adminLogin
+POST {{api}}/auth/login
+Origin: {{origin}}
+Content-Type: application/json
+
+{
+  "email": "{{adminEmail}}",
+  "password": "{{$dotenv PHASE8_BOB_PASSWORD}}"
+}
+
+### Search for users as admin (200)
+# Returns up to five users whose name or email contains "alice".
+GET {{api}}/users?search=alice&page=1&limit=5
+
+### Fetch the disposable user as admin (200)
+# Returns the public fields for the account registered above.
+GET {{api}}/users/{{disposableUser.response.body.$.id}}
+
+### Rename the disposable user as admin (200)
+# Changes the name while preserving the email and authentication fields.
+PATCH {{api}}/users/{{disposableUser.response.body.$.id}}
+Origin: {{origin}}
+X-CSRF-Token: {{adminLogin.response.body.$.csrfToken}}
+Content-Type: application/json
+
+{
+  "name": "Updated REST Client Test User"
+}
+
+### Delete the disposable user as admin (204)
+# Deletes only the account created by the named registration request.
+DELETE {{api}}/users/{{disposableUser.response.body.$.id}}
+Origin: {{origin}}
+X-CSRF-Token: {{adminLogin.response.body.$.csrfToken}}

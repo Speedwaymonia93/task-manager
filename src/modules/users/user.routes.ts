@@ -9,8 +9,6 @@ userRouter.get("/", controller.getUsers);
 
 userRouter.get("/:id", controller.getUser);
 
-userRouter.post("/", controller.createUser);
-
 userRouter.delete("/:id", controller.deleteUser);
 
 userRouter.patch("/:id", controller.updateUser);
