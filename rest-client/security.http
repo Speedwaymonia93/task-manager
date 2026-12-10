@@ -1,0 +1,119 @@
+# Phase 9 security checks. Run locally, in order, with REST Client's cookie jar enabled.
+# Start Postgres.app and npm run dev. The origin must match APP_ORIGIN in the root .env.
+# The login uses your existing Alice test account and PHASE8_ALICE_PASSWORD.
+@api = http://localhost:3000/api/v1
+@origin = http://localhost:3000
+@email = alice-new@example.com
+
+### 1. Login without Origin (403)
+# The origin guard rejects the request before login validation.
+# Expected error is "Untrusted request origin".
+POST {{api}}/auth/login
+Content-Type: application/json
+
+{}
+
+### 2. Registration from the wrong origin (403)
+# The same guard protects registration. No account is created.
+# Expected error is "Untrusted request origin".
+POST {{api}}/auth/register
+Origin: http://untrusted.example
+Content-Type: application/json
+
+{}
+
+### 3. Log in from the trusted origin (200)
+# Check for Set-Cookie. REST Client saves the cookie, and the response supplies the CSRF token.
+# @name securityLogin
+POST {{api}}/auth/login
+Origin: {{origin}}
+Content-Type: application/json
+
+{
+  "email": "{{email}}",
+  "password": "{{$dotenv PHASE8_ALICE_PASSWORD}}"
+}
+
+### 4. Read the signed-in profile (200)
+# Confirms the session cookie works without a CSRF header on a read.
+GET {{api}}/auth/me
+
+### 5. Try creating a project without CSRF (403)
+# The session and origin are valid, but the missing token blocks the write.
+# Expected error is "Invalid CSRF token".
+POST {{api}}/projects
+Origin: {{origin}}
+Content-Type: application/json
+
+{
+  "name": "Phase 9 security test"
+}
+
+### 6. Try creating a project with an incorrect CSRF token (403)
+# The token has the expected length but does not match the session.
+# Expected error is "Invalid CSRF token".
+POST {{api}}/projects
+Origin: {{origin}}
+X-CSRF-Token: 0000000000000000000000000000000000000000000000000000000000000000
+Content-Type: application/json
+
+{
+  "name": "Phase 9 security test"
+}
+
+### 7. Create a disposable project with the correct token (201)
+# Sends the token from step 3 together with the saved session cookie.
+# @name securityProject
+POST {{api}}/projects
+Origin: {{origin}}
+X-CSRF-Token: {{securityLogin.response.body.$.csrfToken}}
+Content-Type: application/json
+
+{
+  "name": "Phase 9 security test"
+}
+
+### 8. Delete the disposable project (204)
+# Cleans up the project created in step 7 before ending the session.
+DELETE {{api}}/projects/{{securityProject.response.body.$.id}}
+Origin: {{origin}}
+X-CSRF-Token: {{securityLogin.response.body.$.csrfToken}}
+
+### 9. Try logging out without CSRF (403)
+# The authenticated logout route also requires the token.
+# Expected error is "Invalid CSRF token".
+POST {{api}}/auth/logout
+Origin: {{origin}}
+
+### 10. Confirm the rejected logout left the session active (200)
+GET {{api}}/auth/me
+
+### 11. Log out with the correct token (204)
+# Destroys the stored session and clears the cookie.
+POST {{api}}/auth/logout
+Origin: {{origin}}
+X-CSRF-Token: {{securityLogin.response.body.$.csrfToken}}
+
+### 12. Verify the session is gone (401)
+# Expected error is "Authentication required".
+GET {{api}}/auth/me
+
+### 13. Test the login rate limit last (400, then 429)
+# Restart npm run dev before this step to reset both in-memory counters.
+# Send this exact request 11 times from the same IP within 15 minutes.
+# Attempts 1–10 return 400 because the body is empty. Attempt 11 returns 429.
+POST {{api}}/auth/login
+Origin: {{origin}}
+Content-Type: application/json
+
+{}
+
+### 14. Test the separate registration rate limit (400, then 429)
+# Send this exact request six times from the same IP within 15 minutes.
+# Attempts 1–5 return 400. Attempt 6 returns 429. No accounts are created.
+# Restart npm run dev when finished to clear both counters.
+POST {{api}}/auth/register
+Origin: {{origin}}
+Content-Type: application/json
+
+{}

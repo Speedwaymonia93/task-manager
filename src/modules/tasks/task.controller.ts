@@ -12,7 +12,7 @@ import {
 
 export async function getTasks(req: Request, res: Response) {
   const filters = taskQuerySchema.parse(req.query);
-  const tasks = await service.getTasks(filters);
+  const tasks = await service.getTasks(filters, res.locals.user.id);
 
   res.status(200).json(tasks);
 }
@@ -20,7 +20,7 @@ export async function getTasks(req: Request, res: Response) {
 export async function getTask(req: Request, res: Response) {
   const id = taskIdSchema.parse(req.params.id);
 
-  const task = await service.getTask(id);
+  const task = await service.getTask(id, res.locals.user.id);
 
   res.status(200).json(task);
 }
@@ -28,7 +28,7 @@ export async function getTask(req: Request, res: Response) {
 export async function createTask(req: Request, res: Response) {
   const input = createTaskSchema.parse(req.body);
 
-  const task = await service.createTask(input);
+  const task = await service.createTask(input,res.locals.user.id);
 
   res.location(`/api/v1/tasks/${task.id}`).status(201).json(task);
 }
@@ -36,7 +36,7 @@ export async function createTask(req: Request, res: Response) {
 export async function deleteTask(req: Request, res: Response) {
   const id = taskIdSchema.parse(req.params.id);
 
-  await service.deleteTask(id);
+  await service.deleteTask(id, res.locals.user.id);
 
   res.status(204).send();
 }
@@ -46,7 +46,7 @@ export async function updateTask(req: Request, res: Response) {
 
   const input = updateTaskSchema.parse(req.body);
 
-  const task = await service.updateTask(id, input);
+  const task = await service.updateTask(id, input, res.locals.user.id);
 
   res.status(200).json(task);
 }

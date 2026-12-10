@@ -1,0 +1,41 @@
+@api = http://localhost:3000/api/v1
+@origin = http://localhost:3000
+@email = alice-new@example.com
+
+### Register a user (201)
+# Creates a regular user with a hashed password. Skip if Alice already exists.
+POST {{api}}/auth/register
+Origin: {{origin}}
+Content-Type: application/json
+
+{
+  "name": "Alice",
+  "email": "{{email}}",
+  "password": "{{$dotenv PHASE8_ALICE_PASSWORD}}"
+}
+
+### Log in (200)
+# Sets the session cookie and returns its CSRF token.
+# @name authLogin
+POST {{api}}/auth/login
+Origin: {{origin}}
+Content-Type: application/json
+
+{
+  "email": "{{email}}",
+  "password": "{{$dotenv PHASE8_ALICE_PASSWORD}}"
+}
+
+### Read the signed-in profile (200)
+# Uses the saved session cookie to identify the current user.
+GET {{api}}/auth/me
+
+### Log out (204)
+# Destroys the stored session and clears the session cookie.
+POST {{api}}/auth/logout
+Origin: {{origin}}
+X-CSRF-Token: {{authLogin.response.body.$.csrfToken}}
+
+### Verify logout (401)
+# The profile endpoint denies access once the session has ended.
+GET {{api}}/auth/me

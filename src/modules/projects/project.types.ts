@@ -12,4 +12,4 @@ export interface CreateProjectInput {
   name: string;
 }
 
-export type UpdateProjectInput = Partial<CreateProjectInput>;
+export type UpdateProjectInput = Partial<Pick<CreateProjectInput, "name">>;

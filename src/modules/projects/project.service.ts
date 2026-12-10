@@ -6,14 +6,15 @@ import * as taskRepository from "../tasks/task.repository.js";
 // Import the input shape for type checking. This import is removed from the emitted JavaScript.
 import type { CreateProjectInput, UpdateProjectInput } from "./project.types.js";
 
+
 // Return the project list in the order chosen by the repository.
-export async function getProjects(filters: Parameters<typeof repository.findAll>[0]) {
-  return repository.findAll(filters);
+export async function getProjects(filters: Parameters<typeof repository.findAll>[0],  ownerId: string,) {
+  return repository.findAll(filters, ownerId);
 }
 
-export async function getProject(id: string) {
+export async function getProject(id: string, ownerId: string) {
   // Wait for the database result before deciding whether the requested project exists.
-  const project = await repository.findById(id);
+  const project = await repository.findById(id, ownerId);
 
   // Translate a missing row into a 404 that an HTTP handler can return to the client.
   if (!project) {
@@ -23,15 +24,15 @@ export async function getProject(id: string) {
   return project;
 }
 
-export async function getProjectTasks(id: string) {
+export async function getProjectTasks(id: string, ownerId: string) {
   // Reuse the existing 404 so an empty array means the project exists.
-  await getProject(id);
-  return taskRepository.findByProjectId(id);
+  await getProject(id, ownerId);
+  return taskRepository.findByProjectId(id, ownerId);
 }
 
-export async function getProjectStatistics(id: string) {
-  await getProject(id);
-  return repository.getStatistics(id);
+export async function getProjectStatistics(id: string,  ownerId: string,) {
+  await getProject(id, ownerId);
+  return repository.getStatistics(id, ownerId);
 }
 
 export async function createProject(input: CreateProjectInput) {
@@ -39,17 +40,17 @@ export async function createProject(input: CreateProjectInput) {
   return repository.create(input);
 }
 
-export async function deleteProject(id: string) {
+export async function deleteProject(id: string,  ownerId: string) {
   // A successful DELETE can affect zero rows. The repository reports whether it removed a project.
-  const deleted = await repository.remove(id);
+  const deleted = await repository.remove(id, ownerId);
 
   if (!deleted) {
     throw new AppError(404, "Project not found");
   }
 }
 
-export async function updateProject(id: string, input: UpdateProjectInput) {
-  const project = await repository.update(id, input);
+export async function updateProject(id: string, input: UpdateProjectInput, ownerId: string) {
+  const project = await repository.update(id, input, ownerId);
 
   if (!project) {
     throw new AppError(404, "Project not found");

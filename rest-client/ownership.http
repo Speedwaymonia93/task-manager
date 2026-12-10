@@ -1,0 +1,165 @@
+# Run from top to bottom on localhost. These tests use disposable records.
+# Keep the cookie jar enabled and verify /auth/me after switching accounts.
+@phase8Api = http://localhost:3000/api/v1
+@origin = http://localhost:3000
+@phase8AliceEmail = alice-new@example.com
+@phase8BobEmail = admin@example.com
+
+### Alice · Sign in (200)
+# Sets Alice's cookie and returns the token for her first session.
+# @name phase8AliceLogin
+POST {{phase8Api}}/auth/login
+Origin: {{origin}}
+Content-Type: application/json
+
+{
+  "email": "{{phase8AliceEmail}}",
+  "password": "{{$dotenv PHASE8_ALICE_PASSWORD}}"
+}
+
+### Alice · Create a disposable project (201)
+# The server sets owner_id from Alice's session.
+# @name phase8AliceProject
+POST {{phase8Api}}/projects
+Origin: {{origin}}
+X-CSRF-Token: {{phase8AliceLogin.response.body.$.csrfToken}}
+Content-Type: application/json
+
+{
+  "name": "Phase 8 ownership test"
+}
+
+### Alice · Create a task in her project (201)
+# Saves the task ID and starting version for the ownership tests.
+# @name phase8AliceTask
+POST {{phase8Api}}/tasks
+Origin: {{origin}}
+X-CSRF-Token: {{phase8AliceLogin.response.body.$.csrfToken}}
+Content-Type: application/json
+
+{
+  "project_id": "{{phase8AliceProject.response.body.$.id}}",
+  "title": "Phase 8 test task"
+}
+
+### Alice · Sign out before switching accounts (204)
+POST {{phase8Api}}/auth/logout
+Origin: {{origin}}
+X-CSRF-Token: {{phase8AliceLogin.response.body.$.csrfToken}}
+
+### Bob · Sign in (200)
+# Bob's own cookie and token let his writes reach the ownership checks.
+# @name phase8BobLogin
+POST {{phase8Api}}/auth/login
+Origin: {{origin}}
+Content-Type: application/json
+
+{
+  "email": "{{phase8BobEmail}}",
+  "password": "{{$dotenv PHASE8_BOB_PASSWORD}}"
+}
+
+### Bob · Verify the session is Bob's (200)
+GET {{phase8Api}}/auth/me
+
+### Bob · List projects. Alice's project should be absent (200)
+GET {{phase8Api}}/projects
+
+### Bob · List tasks. Alice's task should be absent (200)
+GET {{phase8Api}}/tasks
+
+### Bob · Try reading Alice's project (404)
+GET {{phase8Api}}/projects/{{phase8AliceProject.response.body.$.id}}
+
+### Bob · Try listing tasks from Alice's project (404)
+GET {{phase8Api}}/projects/{{phase8AliceProject.response.body.$.id}}/tasks
+
+### Bob · Try reading statistics for Alice's project (404)
+GET {{phase8Api}}/projects/{{phase8AliceProject.response.body.$.id}}/statistics
+
+### Bob · Try reading Alice's task directly (404)
+GET {{phase8Api}}/tasks/{{phase8AliceTask.response.body.$.id}}
+
+### Bob · Try creating a task in Alice's project (404)
+POST {{phase8Api}}/tasks
+Origin: {{origin}}
+X-CSRF-Token: {{phase8BobLogin.response.body.$.csrfToken}}
+Content-Type: application/json
+
+{
+  "project_id": "{{phase8AliceProject.response.body.$.id}}",
+  "title": "This task should not be created"
+}
+
+### Bob · Try renaming Alice's project (404)
+PATCH {{phase8Api}}/projects/{{phase8AliceProject.response.body.$.id}}
+Origin: {{origin}}
+X-CSRF-Token: {{phase8BobLogin.response.body.$.csrfToken}}
+Content-Type: application/json
+
+{
+  "name": "This project name should not change"
+}
+
+### Bob · Try editing Alice's task using the task's starting version (404)
+PATCH {{phase8Api}}/tasks/{{phase8AliceTask.response.body.$.id}}
+Origin: {{origin}}
+X-CSRF-Token: {{phase8BobLogin.response.body.$.csrfToken}}
+Content-Type: application/json
+
+{
+  "title": "This task title should not change",
+  "expectedVersion": {{phase8AliceTask.response.body.$.version}}
+}
+
+### Bob · Try deleting Alice's disposable task (404)
+DELETE {{phase8Api}}/tasks/{{phase8AliceTask.response.body.$.id}}
+Origin: {{origin}}
+X-CSRF-Token: {{phase8BobLogin.response.body.$.csrfToken}}
+
+### Bob · Try deleting Alice's disposable project (404)
+DELETE {{phase8Api}}/projects/{{phase8AliceProject.response.body.$.id}}
+Origin: {{origin}}
+X-CSRF-Token: {{phase8BobLogin.response.body.$.csrfToken}}
+
+### Bob · Sign out before switching back to Alice (204)
+POST {{phase8Api}}/auth/logout
+Origin: {{origin}}
+X-CSRF-Token: {{phase8BobLogin.response.body.$.csrfToken}}
+
+### Alice · Sign back in (200)
+# This creates a fresh session and a new CSRF token.
+# @name phase8AliceRelogin
+POST {{phase8Api}}/auth/login
+Origin: {{origin}}
+Content-Type: application/json
+
+{
+  "email": "{{phase8AliceEmail}}",
+  "password": "{{$dotenv PHASE8_ALICE_PASSWORD}}"
+}
+
+### Alice · Verify the session is Alice's (200)
+GET {{phase8Api}}/auth/me
+
+### Alice · Verify her project still exists and its name is unchanged (200)
+GET {{phase8Api}}/projects/{{phase8AliceProject.response.body.$.id}}
+
+### Alice · Verify the project still contains only the original task (200)
+GET {{phase8Api}}/projects/{{phase8AliceProject.response.body.$.id}}/tasks
+
+### Alice · Read the original task and its current version (200)
+# @name phase8TaskVersion
+GET {{phase8Api}}/tasks/{{phase8AliceTask.response.body.$.id}}
+
+### Alice · Update her own task (200)
+# Resend this exact request without rerunning the GET above to expect 409.
+PATCH {{phase8Api}}/tasks/{{phase8AliceTask.response.body.$.id}}
+Origin: {{origin}}
+X-CSRF-Token: {{phase8AliceRelogin.response.body.$.csrfToken}}
+Content-Type: application/json
+
+{
+  "title": "Updated by the owner",
+  "expectedVersion": {{phase8TaskVersion.response.body.$.version}}
+}

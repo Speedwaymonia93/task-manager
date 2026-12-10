@@ -16,13 +16,15 @@ interface ProjectStatistics {
   in_progress: number;
   done: number;
 }
-export async function findAll(filters: ProjectFilters): Promise<Project[]> {
+export async function findAll(filters: ProjectFilters, ownerId: string): Promise<Project[]> {
   return prisma.projects.findMany({
     where: {
+      owner_id: ownerId,
       name:
         filters.search === undefined
           ? undefined
           : { contains: filters.search, mode: "insensitive" },
+
     },
     // The ID keeps the order consistent when timestamps match.
     orderBy: [{ created_at: "desc" }, { id: "desc" }],
@@ -30,35 +32,37 @@ export async function findAll(filters: ProjectFilters): Promise<Project[]> {
     take: filters.limit,
   });
 }
-export async function findById(id: string): Promise<Project | null> {
-  return prisma.projects.findUnique({ where: { id } });
+
+export async function findById(id: string, ownerId: string): Promise<Project | null> {
+  return prisma.projects.findUnique({ where: { id, owner_id: ownerId } });
 }
 
 export async function create(input: CreateProjectInput): Promise<Project> {
   return prisma.projects.create({ data: input });
 }
 
-export async function remove(id: string): Promise<boolean> {
-  const { count } = await prisma.projects.deleteMany({ where: { id } });
+export async function remove(id: string, ownerId: string): Promise<boolean> {
+  const { count } = await prisma.projects.deleteMany({ where: { id, owner_id: ownerId } });
 
   // The service uses false to return 404 for a missing project.
   return count > 0;
 }
 
-export async function update(id: string, input: UpdateProjectInput): Promise<Project | null> {
+export async function update(id: string, input: UpdateProjectInput, ownerId: string): Promise<Project | null> {
   const [project] = await prisma.projects.updateManyAndReturn({
-    where: { id },
+    where: { id, owner_id: ownerId },
     data: input,
+
   });
 
   // The ID is unique, so the update returns at most one row.
   return project ?? null;
 }
 
-export async function getStatistics(projectId: string): Promise<ProjectStatistics> {
+export async function getStatistics(projectId: string, ownerId: string): Promise<ProjectStatistics> {
   const groups = await prisma.tasks.groupBy({
     by: ["status"],
-    where: { project_id: projectId },
+    where: { project_id: projectId, projects: { is: { owner_id: ownerId } }, },
     _count: { _all: true },
   });
 
@@ -76,7 +80,7 @@ export async function getStatistics(projectId: string): Promise<ProjectStatistic
 export async function createProjectWithTask(
   ownerId: string,
   projectName: string,
-  taskTitle: string,
+  taskTitle: string
 ) {
   // If the task insert fails, Prisma rolls back the project insert too.
   return prisma.$transaction(async (tx) => {

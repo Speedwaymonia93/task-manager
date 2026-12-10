@@ -1,0 +1,60 @@
+@api = http://localhost:3000/api/v1
+@origin = http://localhost:3000
+@ownerEmail = alice-new@example.com
+
+### Log in as the project owner (200)
+# Sets the session cookie and provides the token for project writes.
+# @name projectLogin
+POST {{api}}/auth/login
+Origin: {{origin}}
+Content-Type: application/json
+
+{
+  "email": "{{ownerEmail}}",
+  "password": "{{$dotenv PHASE8_ALICE_PASSWORD}}"
+}
+
+### Create a disposable project (201)
+# The server assigns ownership from the signed-in session.
+# @name projectFixture
+POST {{api}}/projects
+Origin: {{origin}}
+X-CSRF-Token: {{projectLogin.response.body.$.csrfToken}}
+Content-Type: application/json
+
+{
+  "name": "REST Client Test Project"
+}
+
+### Search the signed-in user's projects (200)
+# Lists matching owned projects with pagination.
+GET {{api}}/projects?search=REST%20Client&page=1&limit=5
+
+### Fetch the project (200)
+# Returns the project by UUID if the signed-in user owns it.
+GET {{api}}/projects/{{projectFixture.response.body.$.id}}
+
+### Rename the project (200)
+# Updates the name of the owned project.
+PATCH {{api}}/projects/{{projectFixture.response.body.$.id}}
+Origin: {{origin}}
+X-CSRF-Token: {{projectLogin.response.body.$.csrfToken}}
+Content-Type: application/json
+
+{
+  "name": "Updated REST Client Test Project"
+}
+
+### List the project's tasks (200)
+# The disposable project should have an empty task list.
+GET {{api}}/projects/{{projectFixture.response.body.$.id}}/tasks
+
+### Read project statistics (200)
+# Returns the total and counts by status. A new project should have zero counts.
+GET {{api}}/projects/{{projectFixture.response.body.$.id}}/statistics
+
+### Delete the disposable project (204)
+# Deletes the project created in this file and any tasks it contains.
+DELETE {{api}}/projects/{{projectFixture.response.body.$.id}}
+Origin: {{origin}}
+X-CSRF-Token: {{projectLogin.response.body.$.csrfToken}}
